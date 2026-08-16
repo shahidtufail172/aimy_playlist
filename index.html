@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aiman ki Playlist</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Pacifico&family=VT323&family=Special+Elite&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="backdrop"></div>
+  <div class="scanlines"></div>
+
+  <main class="stage">
+    <div class="poster">
+      <div class="vinyl" id="vinyl"></div>
+      <img src="WhatsApp Image 2026-08-16 at 12.39.01 AM.jpeg" alt="Aiman ki Playlist">
+    </div>
+
+    <div class="player">
+      <div class="radio__badge">📻 RETRO FM</div>
+      <p class="player__tagline" id="tagline">📻 Tuning in…</p>
+
+      <div class="onair" id="onair">● ON AIR</div>
+      <p class="track-title" id="trackTitle">Press play to tune in…</p>
+
+      <div class="time">
+        <span id="curTime">0:00</span>
+        <div class="progress" id="progress"><div class="progress__fill" id="progressFill"></div></div>
+        <span id="durTime">0:00</span>
+      </div>
+
+      <div class="controls">
+        <button class="btn btn--toggle" id="shuffleBtn" title="Shuffle" disabled>🔀</button>
+        <button class="btn" id="prevBtn" title="Previous" disabled>⏮</button>
+        <button class="btn btn--play" id="playBtn" title="Play / Pause" disabled>▶</button>
+        <button class="btn" id="nextBtn" title="Next" disabled>⏭</button>
+        <button class="btn btn--toggle" id="repeatBtn" title="Repeat" disabled>🔁</button>
+      </div>
+
+      <div class="volume">
+        <button class="btn btn--small" id="volDown" title="Volume Down" disabled>🔉 −</button>
+        <div class="volume__meter"><div class="volume__level" id="volLevel"></div></div>
+        <button class="btn btn--small" id="volUp" title="Volume Up" disabled>🔊 +</button>
+        <button class="btn btn--small" id="muteBtn" title="Mute" disabled>🔈</button>
+        <span class="volume__pct" id="volPct">70%</span>
+      </div>
+
+      <ul class="queue" id="queueList"></ul>
+
+      <p class="hint">⌨ Space play · ↑↓ volume · ←→ skip · M mute</p>
+    </div>
+  </main>
+
+  <div id="ytplayer"></div>
+
+  <script src="https://www.youtube.com/iframe_api"></script>
+  <script>
+    const PLAYLIST_ID = 'PLGpLqaMxppFqgwq-I2HESnaHEcGJ9bnCJ';
+    let player, volume = 70, muted = false, timer, playerReady = false, shuffleOn = false, loopOn = false;
+
+    function onYouTubeIframeAPIReady() {
+      player = new YT.Player('ytplayer', {
+        height: '200', width: '200',
+        playerVars: { listType: 'playlist', list: PLAYLIST_ID, autoplay: 0 },
+        events: { onReady: onReady, onStateChange: onStateChange, onError: onPlayerError }
+      });
+    }
+
+    function onPlayerError(e) {
+      console.warn('YT player error', e.data, '— skipping to next track');
+      document.getElementById('trackTitle').textContent = 'Skipping unavailable track…';
+      player.nextVideo();
+    }
+
+    function onReady() {
+      playerReady = true;
+      player.setVolume(volume);
+      document.querySelectorAll('.btn').forEach(b => b.disabled = false);
+      document.getElementById('tagline').textContent = 'एक क्लिक — गाना बजेगा';
+      renderQueue();
+    }
+
+    function fmt(sec) {
+      sec = Math.floor(sec || 0);
+      const m = Math.floor(sec / 60), s = String(sec % 60).padStart(2, '0');
+      return `${m}:${s}`;
+    }
+
+    function onStateChange(e) {
+      const playing = e.data === YT.PlayerState.PLAYING;
+      document.getElementById('playBtn').textContent = playing ? '⏸' : '▶';
+      document.getElementById('onair').classList.toggle('onair--live', playing);
+      document.getElementById('vinyl').classList.toggle('spinning', playing);
+
+      if (e.data === YT.PlayerState.PLAYING || e.data === YT.PlayerState.CUED) {
+        const data = player.getVideoData();
+        if (data && data.title) document.getElementById('trackTitle').textContent = data.title;
+      }
+
+      if (!document.getElementById('queueList').children.length) renderQueue();
+      updateActiveTrack();
+
+      clearInterval(timer);
+      if (playing) timer = setInterval(updateTime, 500);
+    }
+
+    function updateTime() {
+      const cur = player.getCurrentTime(), dur = player.getDuration();
+      document.getElementById('curTime').textContent = fmt(cur);
+      document.getElementById('durTime').textContent = fmt(dur);
+      document.getElementById('progressFill').style.width = (dur ? (cur / dur) * 100 : 0) + '%';
+    }
+
+    function setVolume(v) {
+      volume = Math.max(0, Math.min(100, v));
+      player.setVolume(volume);
+      if (volume > 0 && muted) { player.unMute(); muted = false; }
+      document.getElementById('volLevel').style.width = volume + '%';
+      document.getElementById('volPct').textContent = volume + '%';
+      document.getElementById('muteBtn').textContent = volume === 0 || muted ? '🔇' : '🔈';
+    }
+
+    function updateActiveTrack() {
+      const idx = player.getPlaylistIndex();
+      document.querySelectorAll('#queueList li').forEach(li =>
+        li.classList.toggle('active', Number(li.dataset.index) === idx));
+    }
+
+    function renderQueue() {
+      const ids = player.getPlaylist();
+      if (!ids || !ids.length) return;
+      const list = document.getElementById('queueList');
+      list.innerHTML = '';
+      ids.forEach((id, i) => {
+        const li = document.createElement('li');
+        li.textContent = `${i + 1}. Track ${i + 1}`;
+        li.dataset.index = i;
+        li.addEventListener('click', () => player.playVideoAt(i));
+        list.appendChild(li);
+        fetch(`https://www.youtube.com/oembed?url=https://www.youtube.com/watch?v=${id}&format=json`)
+          .then(r => r.ok ? r.json() : null)
+          .then(d => { if (d && d.title) li.textContent = `${i + 1}. ${d.title}`; })
+          .catch(() => {});
+      });
+      updateActiveTrack();
+    }
+
+    document.getElementById('playBtn').addEventListener('click', () => {
+      const state = player.getPlayerState();
+      state === YT.PlayerState.PLAYING ? player.pauseVideo() : player.playVideo();
+    });
+    document.getElementById('prevBtn').addEventListener('click', () => player.previousVideo());
+    document.getElementById('nextBtn').addEventListener('click', () => player.nextVideo());
+    document.getElementById('volUp').addEventListener('click', () => setVolume(volume + 10));
+    document.getElementById('volDown').addEventListener('click', () => setVolume(volume - 10));
+    document.getElementById('muteBtn').addEventListener('click', () => {
+      muted = !muted;
+      muted ? player.mute() : player.unMute();
+      document.getElementById('muteBtn').textContent = muted ? '🔇' : '🔈';
+    });
+    document.getElementById('shuffleBtn').addEventListener('click', (e) => {
+      shuffleOn = !shuffleOn;
+      player.setShuffle(shuffleOn);
+      e.currentTarget.classList.toggle('active', shuffleOn);
+    });
+    document.getElementById('repeatBtn').addEventListener('click', (e) => {
+      loopOn = !loopOn;
+      player.setLoop(loopOn);
+      e.currentTarget.classList.toggle('active', loopOn);
+    });
+    document.getElementById('progress').addEventListener('click', (e) => {
+      const rect = e.currentTarget.getBoundingClientRect();
+      const frac = (e.clientX - rect.left) / rect.width;
+      player.seekTo(frac * player.getDuration(), true);
+    });
+
+    document.addEventListener('keydown', (e) => {
+      if (!playerReady) return;
+      if (e.code === 'Space') { e.preventDefault(); document.getElementById('playBtn').click(); }
+      else if (e.code === 'ArrowUp') { e.preventDefault(); setVolume(volume + 10); }
+      else if (e.code === 'ArrowDown') { e.preventDefault(); setVolume(volume - 10); }
+      else if (e.code === 'ArrowRight') { player.nextVideo(); }
+      else if (e.code === 'ArrowLeft') { player.previousVideo(); }
+      else if (e.code === 'KeyM') { document.getElementById('muteBtn').click(); }
+    });
+  </script>
+</body>
+</html>
